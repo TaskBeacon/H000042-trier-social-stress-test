@@ -15,7 +15,7 @@ import { runTrial } from "./src/run_trial";
 
 const TASK_ID = "H000042-trier-social-stress-test";
 const TASK_NAME = "Trier Social Stress Test";
-const TASK_DESCRIPTION = "Browser companion for the canonical T000042 Trier Social Stress Test.";
+const TASK_DESCRIPTION = "模拟面试与心算。使用静态图片，不录音录像。";
 
 type TaskSettingsView = TaskSettings & Record<string, unknown>;
 
@@ -27,16 +27,6 @@ async function loadConfig() {
   }
   const yamlText = await response.text();
   return parsePsyflowConfig(yamlText, import.meta.url);
-}
-
-function resolveBlockSeed(settings: TaskSettingsView, blockIndex: number): number {
-  const seeds = Array.isArray(settings.block_seed) ? settings.block_seed : [];
-  const candidate = seeds[blockIndex];
-  if (candidate != null && Number.isFinite(Number(candidate))) {
-    return Number(candidate);
-  }
-  const fallback = Number(settings.overall_seed ?? 42042);
-  return Number.isFinite(fallback) ? fallback : blockIndex + 1;
 }
 
 function buildTrials(settings: TaskSettingsView, stimBank: StimBank): CompiledTrial[] {
@@ -51,7 +41,7 @@ function buildTrials(settings: TaskSettingsView, stimBank: StimBank): CompiledTr
       block_idx: blockIdx,
       settings
     }).generate_conditions();
-    const blockSeed = resolveBlockSeed(settings, blockIdx);
+
 
     for (const [trialIndex, condition] of block.conditions.entries()) {
       const trial = new TrialBuilder({
@@ -60,12 +50,7 @@ function buildTrials(settings: TaskSettingsView, stimBank: StimBank): CompiledTr
         trial_index: trialIndex,
         condition
       });
-      runTrial(trial, condition, {
-        settings,
-        stimBank,
-        blockIdx,
-        blockSeed
-      });
+      runTrial(trial, String(condition), {settings, stimBank});
       trials.push(trial.build());
     }
   }
@@ -79,18 +64,12 @@ export async function main(root: HTMLElement): Promise<unknown> {
   settings.triggers = parsed.trigger_config;
 
   const subInfo = new SubInfo(parsed.subform_config);
+  const panel = new Image();
+  panel.src = new URL("./assets/panel.png", import.meta.url).href;
+  await panel.decode();
+  if (parsed.stim_config.panel?.type !== "image") throw new Error("Missing interview panel");
+  parsed.stim_config.panel.image = panel.src;
   const stimBank = new StimBank(parsed.stim_config);
-
-  if (Boolean(settings.voice_enabled)) {
-    const voiceName =
-      typeof settings.voice_name === "string" && settings.voice_name.trim().length > 0
-        ? settings.voice_name
-        : "zh-CN-YunyangNeural";
-    stimBank.convert_to_voice("instruction_text", {
-      voice: voiceName,
-      fallbackToSpeech: true
-    });
-  }
 
   return mountTaskApp({
     root,

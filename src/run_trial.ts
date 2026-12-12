@@ -1,278 +1,62 @@
-import {
-  TrialBuilder,
-  set_trial_context,
-  type StimBank,
-  type TaskSettings,
-  type TrialSnapshot
-} from "psyflow-web";
+import { set_trial_context, type TrialBuilder, type StimBank, type TaskSettings, type TrialSnapshot } from "psyflow-web";
+import { stages, phases, durations, timeLabel } from "./utils";
 
-import { parseCondition } from "./utils";
+function timedElapsed(snapshot: TrialSnapshot): number {
+  return stages.reduce((sum, [phase]) => sum + Number(snapshot.units[phase].close_time), 0);
+}
 
-type TSSTSettings = TaskSettings &
-  Record<string, unknown> & {
-    baseline_duration_s?: number;
-    speech_preparation_duration_s?: number;
-    speech_duration_s?: number;
-    mental_arithmetic_duration_s?: number;
-    recovery_duration_s?: number;
-    speech_preparation_minutes?: number;
-    speech_minutes?: number;
-    arithmetic_start_number?: number;
-    arithmetic_step?: number;
-    triggers?: Record<string, unknown>;
+export function runTrial(trial: TrialBuilder, condition: string, {settings, stimBank}: {
+  settings: TaskSettings; stimBank: StimBank;
+}): TrialBuilder {
+  const times = durations(settings);
+  const demo = settings.preview_mode === "demo";
+  const keys = [String(settings.response_key)];
+  const codes = settings.triggers as Record<string, number>;
+  const common = { trial_id: trial.trial_id, block_id: trial.block_id, condition_id: condition };
+  const factors = { condition, block_idx: 0, block_num: 1 };
+  const prompts = {
+    prep_time: timeLabel(times[1], settings), speech_time: timeLabel(times[2], settings),
+    start: Number(settings.arithmetic_start_number), step: Number(settings.arithmetic_step)
   };
+  const fields = { ...factors, condition_id: condition, subject_id: settings.subject_id,
+    run_mode: demo ? "demo" : "human", block_seed: settings.block_seed[0], schedule_seed: settings.block_seed[0] };
+  for (const [key, value] of Object.entries(fields)) trial.setTrialState(key, value);
 
-type RunTrialOptions = {
-  settings: TSSTSettings;
-  stimBank: StimBank;
-  blockIdx: number;
-  blockSeed?: number;
-};
+  const intro = trial.unit("instruction").addStim(stimBank.get_and_format("instruction_text", {
+    session_note: String(demo ? settings.preview_note : settings.protocol_note)
+  }));
+  set_trial_context(intro, { ...common, phase: "instruction", valid_keys: keys, deadline_s: null,
+    task_factors: {...factors, stage: "instruction"}, stim_id: "instruction_text" });
+  intro.waitAndContinue({keys, onset_trigger: codes.instruction_onset}).to_dict();
 
-const PANEL_STIMS = [
-  "panel_backdrop",
-  "judge_left_body",
-  "judge_left_head",
-  "judge_right_body",
-  "judge_right_head",
-  "camera_light",
-  "camera_label"
-];
-
-const PHASE_SEQUENCE = [
-  "instruction",
-  "baseline_acclimation",
-  "speech_preparation",
-  "speech_delivery",
-  "mental_arithmetic",
-  "recovery",
-  "good_bye"
-];
-
-function numberSetting(settings: TSSTSettings, key: string, fallback: number): number {
-  const parsed = Number(settings[key]);
-  return Number.isFinite(parsed) ? parsed : fallback;
-}
-
-function elapsedFromSnapshot(snapshot: TrialSnapshot): Record<string, number> {
-  const elapsed: Record<string, number> = {};
-  for (const phase of PHASE_SEQUENCE) {
-    const unit = snapshot.units[phase];
-    if (!unit) {
-      continue;
-    }
-    const duration = Number(unit.duration);
-    elapsed[phase] = Number.isFinite(duration) ? Math.max(0, duration) : 0;
-  }
-  return elapsed;
-}
-
-function totalElapsedSeconds(snapshot: TrialSnapshot): number {
-  return Object.values(elapsedFromSnapshot(snapshot)).reduce((sum, value) => sum + value, 0);
-}
-
-function addPanelScene(unit: ReturnType<TrialBuilder["unit"]>, stimBank: StimBank, textId: string): void {
-  for (const stimId of PANEL_STIMS) {
-    unit.addStim(stimBank.get(stimId));
-  }
-  unit.addStim(stimBank.get(textId));
-}
-
-export function runTrial(
-  trial: TrialBuilder,
-  condition: unknown,
-  options: RunTrialOptions
-): TrialBuilder {
-  const conditionId = parseCondition(condition);
-  const blockIdx = Number.isFinite(options.blockIdx) ? options.blockIdx : 0;
-  const blockNum = blockIdx + 1;
-  const blockId = trial.block_id ?? `block_${String(blockIdx).padStart(2, "0")}`;
-
-  const baselineDuration = numberSetting(options.settings, "baseline_duration_s", 300);
-  const prepDuration = numberSetting(options.settings, "speech_preparation_duration_s", 600);
-  const speechDuration = numberSetting(options.settings, "speech_duration_s", 300);
-  const mathDuration = numberSetting(options.settings, "mental_arithmetic_duration_s", 300);
-  const recoveryDuration = numberSetting(options.settings, "recovery_duration_s", 900);
-
-  trial.setTrialState("block_id", blockId);
-  trial.setTrialState("block_idx", blockIdx);
-  trial.setTrialState("block_num", blockNum);
-  trial.setTrialState("condition", conditionId);
-  trial.setTrialState("condition_id", conditionId);
-  trial.setTrialState("block_seed", options.blockSeed ?? null);
-
-  const instruction = trial.unit("instruction").addStim(options.stimBank.get("instruction_text"));
-  set_trial_context(instruction, {
-    trial_id: trial.trial_id,
-    phase: "instruction",
-    deadline_s: null,
-    valid_keys: ["space"],
-    block_id: blockId,
-    condition_id: conditionId,
-    task_factors: {
-      stage: "instruction",
-      condition: conditionId,
-      block_idx: blockIdx,
-      block_num: blockNum
-    },
-    stim_id: "instruction_text"
+  stages.forEach(([phase, , marker, text], i) => {
+    const backdrop = i === 0 || i === 4 ? "fixation" : "panel";
+    const duration = times[i];
+    const unit = trial.unit(phase).addStim(stimBank.get(backdrop), stimBank.get_and_format(text, prompts),
+      stimBank.get_and_format("phase_status", {index: i+1, duration: timeLabel(duration,settings)}));
+    set_trial_context(unit, {...common, phase, valid_keys: [], deadline_s: duration,
+      task_factors: { ...factors, stage: phase, duration_s: duration, stage_number: i+1,
+        ...(phase === "mental_arithmetic" ? {arithmetic_start_number: prompts.start, arithmetic_step: prompts.step} : {}) },
+      stim_id: [backdrop, text, "phase_status"].join("+") });
+    unit.show({duration, onset_trigger: codes[marker]}).to_dict();
   });
-  instruction.waitAndContinue({ keys: ["space"] });
 
-  const baseline = trial
-    .unit("baseline_acclimation")
-    .addStim(options.stimBank.get("baseline_text"), options.stimBank.get("fixation"));
-  set_trial_context(baseline, {
-    trial_id: trial.trial_id,
-    phase: "baseline_acclimation",
-    deadline_s: baselineDuration,
-    valid_keys: [],
-    block_id: blockId,
-    condition_id: conditionId,
-    task_factors: {
-      stage: "baseline_acclimation",
-      condition: conditionId,
-      duration_s: baselineDuration,
-      block_idx: blockIdx,
-      block_num: blockNum
-    },
-    stim_id: "baseline_text+fixation"
-  });
-  baseline.show({ duration: baselineDuration });
-
-  const prep = trial.unit("speech_preparation");
-  addPanelScene(prep, options.stimBank, "prep_text");
-  set_trial_context(prep, {
-    trial_id: trial.trial_id,
-    phase: "speech_preparation",
-    deadline_s: prepDuration,
-    valid_keys: [],
-    block_id: blockId,
-    condition_id: conditionId,
-    task_factors: {
-      stage: "speech_preparation",
-      condition: conditionId,
-      duration_s: prepDuration,
-      speech_preparation_minutes: options.settings.speech_preparation_minutes ?? 10,
-      block_idx: blockIdx,
-      block_num: blockNum
-    },
-    stim_id: `${PANEL_STIMS.join("+")}+prep_text`
-  });
-  prep.show({ duration: prepDuration });
-
-  const speech = trial.unit("speech_delivery");
-  addPanelScene(speech, options.stimBank, "speech_text");
-  set_trial_context(speech, {
-    trial_id: trial.trial_id,
-    phase: "speech_delivery",
-    deadline_s: speechDuration,
-    valid_keys: [],
-    block_id: blockId,
-    condition_id: conditionId,
-    task_factors: {
-      stage: "speech_delivery",
-      condition: conditionId,
-      duration_s: speechDuration,
-      speech_minutes: options.settings.speech_minutes ?? 5,
-      block_idx: blockIdx,
-      block_num: blockNum
-    },
-    stim_id: `${PANEL_STIMS.join("+")}+speech_text`
-  });
-  speech.show({ duration: speechDuration });
-
-  const math = trial.unit("mental_arithmetic");
-  addPanelScene(math, options.stimBank, "math_text");
-  set_trial_context(math, {
-    trial_id: trial.trial_id,
-    phase: "mental_arithmetic",
-    deadline_s: mathDuration,
-    valid_keys: [],
-    block_id: blockId,
-    condition_id: conditionId,
-    task_factors: {
-      stage: "mental_arithmetic",
-      condition: conditionId,
-      duration_s: mathDuration,
-      arithmetic_start_number: options.settings.arithmetic_start_number ?? 2043,
-      arithmetic_step: options.settings.arithmetic_step ?? 17,
-      block_idx: blockIdx,
-      block_num: blockNum
-    },
-    stim_id: `${PANEL_STIMS.join("+")}+math_text`
-  });
-  math.show({ duration: mathDuration });
-
-  const recovery = trial
-    .unit("recovery")
-    .addStim(options.stimBank.get("recovery_text"), options.stimBank.get("fixation"));
-  set_trial_context(recovery, {
-    trial_id: trial.trial_id,
-    phase: "recovery",
-    deadline_s: recoveryDuration,
-    valid_keys: [],
-    block_id: blockId,
-    condition_id: conditionId,
-    task_factors: {
-      stage: "recovery",
-      condition: conditionId,
-      duration_s: recoveryDuration,
-      block_idx: blockIdx,
-      block_num: blockNum
-    },
-    stim_id: "recovery_text+fixation"
-  });
-  recovery.show({ duration: recoveryDuration });
-
-  const goodbye = trial.unit("good_bye").addStim((snapshot) => {
-    const totalElapsedMin = totalElapsedSeconds(snapshot) / 60;
-    return options.stimBank.get_and_format("good_bye", {
-      total_elapsed_min: totalElapsedMin,
-      phase_count: PHASE_SEQUENCE.length
-    });
-  });
-  set_trial_context(goodbye, {
-    trial_id: trial.trial_id,
-    phase: "good_bye",
-    deadline_s: null,
-    valid_keys: ["space"],
-    block_id: blockId,
-    condition_id: conditionId,
-    task_factors: {
-      stage: "good_bye",
-      condition: conditionId,
-      block_idx: blockIdx,
-      block_num: blockNum
-    },
-    stim_id: "good_bye"
-  });
-  goodbye.waitAndContinue({ keys: ["space"] });
+  const end = trial.unit("good_bye").addStim((snapshot: TrialSnapshot) => stimBank.get_and_format("good_bye", {
+    phase_count: stages.length, elapsed_seconds: Math.round(timedElapsed(snapshot))
+  }));
+  set_trial_context(end, { ...common, phase: "good_bye", valid_keys: keys, deadline_s: null,
+    task_factors: {...factors, stage: "good_bye"}, stim_id: "good_bye" });
+  end.waitAndContinue({keys, onset_trigger: codes.good_bye_onset}).to_dict();
 
   trial.finalize((snapshot, _runtime, helpers) => {
-    const phaseElapsed = elapsedFromSnapshot(snapshot);
-    const totalElapsedS = Object.values(phaseElapsed).reduce((sum, value) => sum + value, 0);
-    helpers.setTrialState("phase_count", PHASE_SEQUENCE.length);
-    helpers.setTrialState("instruction_wait_s", phaseElapsed.instruction ?? 0);
-    helpers.setTrialState("baseline_elapsed_s", phaseElapsed.baseline_acclimation ?? 0);
-    helpers.setTrialState("speech_preparation_elapsed_s", phaseElapsed.speech_preparation ?? 0);
-    helpers.setTrialState("speech_elapsed_s", phaseElapsed.speech_delivery ?? 0);
-    helpers.setTrialState("mental_arithmetic_elapsed_s", phaseElapsed.mental_arithmetic ?? 0);
-    helpers.setTrialState("recovery_elapsed_s", phaseElapsed.recovery ?? 0);
-    helpers.setTrialState("good_bye_elapsed_s", phaseElapsed.good_bye ?? 0);
-    helpers.setTrialState("total_elapsed_s", totalElapsedS);
-    helpers.setTrialState("total_elapsed_min", totalElapsedS / 60);
-    helpers.setTrialState("phase_sequence_json", JSON.stringify(PHASE_SEQUENCE));
-    helpers.setTrialState("phase_elapsed_json", JSON.stringify(phaseElapsed));
-    helpers.setTrialState(
-      "phase_elapsed_mean_s",
-      PHASE_SEQUENCE.length > 0 ? totalElapsedS / PHASE_SEQUENCE.length : 0
-    );
+    const elapsed = Object.fromEntries(phases.map(p => [p, Number(snapshot.units[p].close_time)]));
+    const total = phases.reduce((sum,p) => sum + elapsed[p],0);
+    const summary = {phase_count: phases.length, timed_phase_count: stages.length, total_elapsed_s: total,
+      total_elapsed_min: total/60, phase_elapsed_mean_s: total/phases.length, timed_elapsed_s: timedElapsed(snapshot),
+      instruction_wait_s: elapsed.instruction, good_bye_elapsed_s: elapsed.good_bye,
+      phase_sequence_json: JSON.stringify(phases), phase_elapsed_json: JSON.stringify(elapsed)};
+    for (const [key, value] of Object.entries(summary)) helpers.setTrialState(key, value);
+    for (const [phase, , , , field] of stages) helpers.setTrialState(field, elapsed[phase]);
   });
-
   return trial;
 }
-
-export { runTrial as run_trial };
-
-export default runTrial;

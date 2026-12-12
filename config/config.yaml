@@ -50,160 +50,117 @@ task:
   key_list:
     - space
   response_key: space
-  speech_preparation_minutes: 10
-  speech_minutes: 5
   arithmetic_start_number: 2043
   arithmetic_step: 17
-  recovery_minutes: 15
-  instruction_font: SimHei
-  body_font: SimHei
-  prompt_font: SimHei
-  font_size_large: 34
-  font_size_medium: 28
-  font_size_small: 24
-  panel_top_y: 82
-  prompt_y: -150
-  fixation_y: -128
-  camera_y: 250
-  judge_left_x: -220
-  judge_right_x: 220
+  force_quit_enabled: true
+  force_quit_shortcut: ctrl+q
+  protocol_note: 正式流程约 40 分钟
+  preview_note: 缩时演示，仅供熟悉流程
+  minute_unit: 分钟
+  second_unit: 秒
+  demo_durations_s: [2, 3, 2, 2, 3]
 
 timing:
-  instruction_pause_duration: 0.1
   baseline_duration_s: 300.0
   speech_preparation_duration_s: 600.0
   speech_duration_s: 300.0
   mental_arithmetic_duration_s: 300.0
   recovery_duration_s: 900.0
-  goodbye_hold_duration_s: 0.1
 
 stimuli:
   instruction_text:
     type: text
     font: SimHei
     text: |-
-      你将进行一段经典的 Trier Social Stress Test。
-      你会先看到安静等待和准备阶段，然后面对两位保持沉默的评委与录制提示，
-      进行 5 分钟的即兴陈述，随后进行 5 分钟的心算。
-      请尽量连续、清晰地完成每个阶段。
+      模拟面试与心算
+      {session_note}
 
-      按空格开始。
+      先安静休息，再准备求职陈述。
+      看到提示后，请大声陈述并完成口头心算，最后安静休息。
+      面试官是静态模拟图片。程序不会录音、录像或评价你的表现。
+      如果感到不适，随时可以按 Ctrl + Q 退出。
+
+      愿意继续，请按空格开始。
     color: white
-    height: 28
-    wrapWidth: 1000
+    height: 27
+    wrapWidth: 1120
     pos: [0, 0]
   baseline_text:
     type: text
     font: SimHei
     text: 请安静坐好，注视中央十字。
-    color: [0.9, 0.9, 0.9]
+    color: white
     height: 28
-    wrapWidth: 900
-    pos: [0, 118]
+    wrapWidth: 1000
+    pos: [0, 125]
   prep_text:
     type: text
     font: SimHei
     text: |-
-      请准备一段 10 分钟的陈述，
-      说明你为什么适合这份工作。
-      两位评委将保持沉默并记录。
+      请用 {prep_time} 准备一段 {speech_time} 的求职陈述。
+      想象你正在应聘理想的工作，说明你为什么适合这个岗位。
+      等下一屏出现后再开始讲话。
     color: white
-    height: 28
-    wrapWidth: 980
-    pos: [0, -156]
+    height: 27
+    wrapWidth: 1100
+    pos: [0, -166]
   speech_text:
     type: text
     font: SimHei
     text: |-
-      请开始陈述。
-      你必须连续发言 5 分钟。
-      评委保持沉默并记录。
+      请面向模拟面试官，大声陈述你为什么适合这份工作。
+      请尽量连续发言，{speech_time} 后自动进入心算。
     color: white
-    height: 30
-    wrapWidth: 980
-    pos: [0, -156]
+    height: 28
+    wrapWidth: 1100
+    pos: [0, -166]
   math_text:
     type: text
     font: SimHei
     text: |-
-      请从 2043 开始每次减 17。
-      出错后请从 2043 重新开始。
+      请从 {start} 开始，每次减 {step}，大声说出每次计算的结果。
+      如果算错，请从 {start} 重新开始。
     color: white
-    height: 30
-    wrapWidth: 980
-    pos: [0, -156]
+    height: 28
+    wrapWidth: 1100
+    pos: [0, -166]
   recovery_text:
     type: text
     font: SimHei
-    text: |-
-      请保持安静休息，
-      继续注视中央十字。
-    color: [0.9, 0.9, 0.9]
+    text: 请安静休息，继续注视中央十字。
+    color: white
     height: 28
-    wrapWidth: 900
-    pos: [0, 118]
+    wrapWidth: 1000
+    pos: [0, 125]
   fixation:
     type: text
     font: SimHei
     text: +
     color: white
     height: 48
-    pos: [0, -128]
-  panel_backdrop:
-    type: rect
-    width: 980
-    height: 330
-    fillColor: [0.12, 0.12, 0.12]
-    lineColor: [0.3, 0.3, 0.3]
-    pos: [0, 82]
-  judge_left_head:
-    type: circle
-    radius: 40
-    fillColor: [0.72, 0.72, 0.72]
-    lineColor: [0.72, 0.72, 0.72]
-    pos: [-220, 170]
-  judge_left_body:
-    type: rect
-    width: 150
-    height: 210
-    fillColor: [0.9, 0.9, 0.9]
-    lineColor: [0.9, 0.9, 0.9]
-    pos: [-220, 30]
-  judge_right_head:
-    type: circle
-    radius: 40
-    fillColor: [0.72, 0.72, 0.72]
-    lineColor: [0.72, 0.72, 0.72]
-    pos: [220, 170]
-  judge_right_body:
-    type: rect
-    width: 150
-    height: 210
-    fillColor: [0.9, 0.9, 0.9]
-    lineColor: [0.9, 0.9, 0.9]
-    pos: [220, 30]
-  camera_light:
-    type: circle
-    radius: 10
-    fillColor: [1.0, 0.2, 0.2]
-    lineColor: [1.0, 0.2, 0.2]
-    pos: [0, 250]
-  camera_label:
+    pos: [0, 0]
+  panel:
+    type: image
+    image: ./assets/panel.png
+    size: [1050, 350]
+    pos: [0, 104]
+  phase_status:
     type: text
     font: SimHei
-    text: REC
-    color: [1.0, 0.5, 0.5]
-    height: 22
-    pos: [0, 224]
+    text: 第 {index} / 5 阶段    {duration}    按 Ctrl + Q 可随时退出
+    color: white
+    height: 21
+    wrapWidth: 1050
+    pos: [0, -305]
   good_bye:
     type: text
     font: SimHei
     text: |-
-      任务结束
-      总用时：{total_elapsed_min:.1f} 分钟
-      已完成阶段：{phase_count}
+      模拟面试与心算已结束。
+      已完成 {phase_count} 个计时阶段，共 {elapsed_seconds} 秒。
+      如仍感到不适，请告知研究人员。
 
-      按空格退出
+      按空格结束。
     color: white
     height: 28
     wrapWidth: 980
